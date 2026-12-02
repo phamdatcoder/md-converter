@@ -162,3 +162,63 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(result.report["pages"][0]["warnings"], ["needs_ocr"])
         self.assertEqual(result.report["pages"][0]["images_preserved"], 1)
         self.assertIn("![Hình gốc — trang 1]", result.markdown)
+
+
+@unittest.skipUnless(importlib.util.find_spec("pdfplumber"), "Requires PDF dependencies")
+class ImageLayoutTests(unittest.TestCase):
+    def test_side_by_side_images_keep_sizes_spacing_and_caption_order(self):
+        import base64
+        import io
+        import re
+        from PIL import Image
+        from desktop.smoke import image_layout_pdf
+
+        with tempfile.TemporaryDirectory() as temporary:
+            source = image_layout_pdf(Path(temporary) / "images.pdf")
+            before = source.read_bytes()
+            result = extract_pdf(source)
+            definitions = re.findall(r"^\[pdf-image-\d+-\d+\]: data:image/png;base64,(.+)$", result.markdown, re.M)
+            self.assertEqual(len(definitions), 2)
+            self.assertEqual(result.report["pages"][0]["images_preserved"], 3)
+            self.assertEqual([item["images"] for item in result.report["pages"][0]["image_groups"]], [2, 1])
+            with Image.open(io.BytesIO(base64.b64decode(definitions[0]))) as image:
+                self.assertEqual(image.size, (1200, 260))
+                # 600-point page at 144 dpi: each image retains its original width and offset.
+                for point in [(150, 50), (340, 190), (650, 250), (990, 250)]:
+                    self.assertEqual(image.getpixel(point), (200, 100, 40))
+                for point in [(100, 50), (350, 50), (500, 50), (150, 250), (1010, 50)]:
+                    self.assertEqual(image.getpixel(point), (255, 255, 255))
+            first = result.markdown.index("![Hình gốc — trang 1][pdf-image-1-1]")
+            second = result.markdown.index("![Hình gốc — trang 1][pdf-image-1-2]")
+            self.assertLess(result.markdown.index("Before figures."), first)
+            self.assertLess(first, result.markdown.index("Caption between rows."))
+            self.assertLess(result.markdown.index("Caption between rows."), second)
+            self.assertLess(second, result.markdown.index("After figures."))
+            self.assertEqual(source.read_bytes(), before)
+
+    def test_rotated_and_cropped_pages_keep_visible_images(self):
+        from desktop.smoke import image_layout_pdf
+        import pypdfium2 as pdfium
+        import base64
+        import io
+        import re
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as temporary:
+            source = image_layout_pdf(Path(temporary) / "images.pdf")
+            rotated = Path(temporary) / "rotated.pdf"
+            with pdfium.PdfDocument(source) as document:
+                page = document[0]
+                page.set_rotation(90)
+                page.set_cropbox(50, 100, 550, 750)
+                page.close()
+                document.save(rotated)
+            result = extract_pdf(rotated)
+            self.assertEqual(result.report["pages"][0]["images_preserved"], 3)
+            self.assertEqual(result.report["pages"][0]["warnings"], [])
+            data = re.search(r"^\[pdf-image-1-1\]: data:image/png;base64,(.+)$", result.markdown, re.M)[1]
+            with Image.open(io.BytesIO(base64.b64decode(data))) as image:
+                self.assertEqual(image.size, (1300, 216))
+                self.assertEqual(image.getpixel((810, 10)), (200, 100, 40))
+                self.assertEqual(image.getpixel((310, 210)), (200, 100, 40))
+                self.assertEqual(image.getpixel((600, 50)), (255, 255, 255))

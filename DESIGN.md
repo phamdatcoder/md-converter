@@ -20,8 +20,10 @@ Icon tài liệu, ký hiệu Markdown, mũi tên và chớp vàng được vẽ 
 `tools/make_icon.py`, xuất ICO nhiều kích thước và PNG. Nhúng icon vào EXE,
 cửa sổ và header; không cần phân phối ảnh rời.
 
-Nơi lưu trống: tạo folder mới `Markdown` trong nguồn folder hoặc cạnh file đầu
-tiên được chọn. Nếu đã có tên, tạo `Markdown (2)`, `(3)`… độc quyền trong worker.
+Nơi lưu trống: lưu vào folder `Markdown` trong nguồn folder hoặc cạnh file đầu
+tiên được chọn. Dùng lại folder nếu đã có; chỉ tạo khi chưa tồn tại trong worker.
+Không tạo `Markdown (2)`, `(3)`…; file kết quả trùng tên vẫn được thêm số để tránh
+ghi đè. Nếu đường dẫn `Markdown` là một file, báo lỗi để người dùng chọn nơi lưu.
 Nhiều file khác thư mục: dùng thư mục file đầu tiên. Nơi lưu do người dùng chọn
 giữ cơ chế tránh ghi đè. Liên kết kết quả trỏ đúng folder thực tế sau chuyển đổi.
 

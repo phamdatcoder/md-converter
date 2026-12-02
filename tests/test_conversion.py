@@ -24,13 +24,13 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(default_output_folder([first, second]), first.parent / "Markdown")
         self.assertEqual(default_output_folder([], self.root / "a"), first.parent / "Markdown")
 
-    def test_automatic_output_always_creates_a_fresh_folder(self):
-        base = self.root / "Markdown"
+    def test_image_assets_always_get_a_fresh_folder(self):
+        base = self.root / "document_assets"
         base.write_text("existing file", encoding="utf-8")
         first = create_fresh_output(base)
         second = create_fresh_output(base)
-        self.assertEqual(first.name, "Markdown (2)")
-        self.assertEqual(second.name, "Markdown (3)")
+        self.assertEqual(first.name, "document_assets (2)")
+        self.assertEqual(second.name, "document_assets (3)")
         self.assertTrue(first.is_dir() and second.is_dir())
         self.assertEqual(base.read_text(encoding="utf-8"), "existing file")
 
@@ -90,6 +90,52 @@ class BatchTests(unittest.TestCase):
         output = self.root / "out"
         results = [save_markdown(output, job, "result") for job in collect_jobs(sources)]
         self.assertEqual([path.name for path in results], ["report.md", "report (2).md"])
+
+    def test_pdf_images_are_saved_with_portable_links_and_no_overwrites(self):
+        import base64
+        import re
+        from urllib.parse import unquote
+
+        source = self.create("Báo cáo (ảnh).pdf")
+        output = self.root / "out"
+        output.mkdir()
+        old_assets = output / "Báo cáo (ảnh)_assets"
+        old_assets.mkdir()
+        existing = old_assets / "pdf-image-1-1.png"
+        existing.write_bytes(b"old image")
+        png = b"\x89PNG\r\n\x1a\nimage bytes"
+        text = "![Figure][pdf-image-1-1]\n\n[pdf-image-1-1]: data:image/png;base64," + base64.b64encode(png).decode()
+        first = save_markdown(output, Job(source, Path("sub") / source.name), text)
+        second = save_markdown(output, Job(source, Path("sub") / source.name), text)
+        # Reserve an independently named folder when an assets directory already exists.
+        third = save_markdown(output, Job(source, Path(source.name)), text)
+        for target in [first, second, third]:
+            result = target.read_text(encoding="utf-8")
+            self.assertNotIn("data:image", result)
+            link = re.search(r"\[pdf-image-1-1\]: <([^>]+)>", result)[1]
+            self.assertNotIn(" ", link)
+            self.assertNotIn("(", link)
+            self.assertEqual((target.parent / unquote(link)).read_bytes(), png)
+        self.assertEqual(existing.read_bytes(), b"old image")
+        self.assertNotEqual(first, second)
+        self.assertIn("_assets%20%282%29/", third.read_text(encoding="utf-8"))
+
+    def test_pdf_image_failure_removes_only_files_created_by_this_save(self):
+        from unittest.mock import patch
+
+        source = self.create("images.pdf")
+        output = self.root / "out"
+        output.mkdir()
+        existing = output / "images_assets"
+        existing.mkdir()
+        (existing / "keep.txt").write_text("keep")
+        text = ("![Figure][pdf-image-1-1]\n\n[pdf-image-1-1]: data:image/png;base64,aW1hZ2U=\n\n"
+                "[pdf-image-1-2]: data:image/png;base64,c2Vjb25k")
+        with patch("base64.b64decode", side_effect=[b"image", OSError("disk full")]):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                save_markdown(output, Job(source, Path(source.name)), text)
+        self.assertEqual(list(output.iterdir()), [existing])
+        self.assertEqual((existing / "keep.txt").read_text(), "keep")
 
     def test_prevent_relative_path_escape(self):
         source = self.create("a.txt")

@@ -15,7 +15,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .conversion import (
     Event, Job, SUPPORTED_EXTENSIONS, ScanCancelled, collect_jobs, run_batch,
-    default_output_folder, create_fresh_output,
+    default_output_folder,
 )
 
 from .studio import COLORS, FONT
@@ -61,7 +61,7 @@ class ConverterApp(tk.Tk):
         self.mode = tk.StringVar(value="files")
         self.source_folder = tk.StringVar()
         self.output_folder = tk.StringVar()
-        self.output_hint = tk.StringVar(value="Để trống: tự tạo folder tại nguồn.\nTên trùng: Markdown (2), (3)…")
+        self.output_hint = tk.StringVar(value="Để trống: lưu vào Markdown tại nguồn.\nDùng lại folder nếu đã có.")
         self.list_visible = False
         self.recursive = tk.BooleanVar(value=True)
         self.selection_note = tk.StringVar(value="Chưa chọn file.")
@@ -120,9 +120,9 @@ class ConverterApp(tk.Tk):
         try:
             default_output_folder(self.sources, folder)
             location = "trong folder nguồn" if folder else "cạnh file đầu tiên"
-            self.output_hint.set(f"Tự tạo Markdown {location}.\nTên trùng: Markdown (2), (3)…")
+            self.output_hint.set(f"Lưu vào Markdown {location}.\nDùng lại folder nếu đã có.")
         except ValueError:
-            self.output_hint.set("Để trống: tự tạo folder tại nguồn.\nNhiều file: dùng folder file đầu tiên.")
+            self.output_hint.set("Để trống: lưu vào Markdown tại nguồn.\nDùng lại folder nếu đã có.")
 
     def _use_auto_output(self) -> None:
         self.output_folder.set("")
@@ -207,7 +207,7 @@ class ConverterApp(tk.Tk):
         automatic = not self.output_folder.get().strip()
         try:
             output = default_output_folder(sources, folder) if automatic else Path(self.output_folder.get().strip()).expanduser().resolve()
-            if not automatic and output.exists() and not output.is_dir():
+            if output.exists() and not output.is_dir():
                 raise ValueError("Đường dẫn lưu phải là một folder.")
         except (OSError, ValueError) as error:
             messagebox.showerror("Đường dẫn không hợp lệ", str(error))
@@ -228,10 +228,7 @@ class ConverterApp(tk.Tk):
                 self.events.put(Scanned(jobs))
                 destination = output
                 if jobs and not self.cancel_event.is_set():
-                    if automatic:
-                        destination = create_fresh_output(output)
-                    else:
-                        destination.mkdir(parents=True, exist_ok=True)
+                    destination.mkdir(parents=True, exist_ok=True)
                     self.events.put(Event("destination", output=destination))
                 run_batch(jobs, destination, self.events.put, self.cancel_event)
             except ScanCancelled:

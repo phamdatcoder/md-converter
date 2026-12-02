@@ -13,6 +13,7 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from desktop.pdf_layout import extract_pdf
+from desktop.conversion import Job, save_markdown
 
 
 def characters(text):
@@ -35,8 +36,7 @@ def main():
     for source in sources:
         before = hashlib.sha256(source.read_bytes()).hexdigest()
         converted = extract_pdf(source)
-        target = args.output / (source.stem + ".md")
-        target.write_text(converted.markdown + "\n", encoding="utf-8")
+        target = save_markdown(args.output, Job(source, Path(source.name)), converted.markdown)
         pages = re.split(r"<!-- PDF page: \d+ -->", converted.markdown)[1:]
         with pdfplumber.open(source) as document:
             for number, page in enumerate(document.pages):

@@ -57,7 +57,7 @@ def default_output_folder(sources: list[Path], folder: Path | None = None) -> Pa
 
 
 def create_fresh_output(base: Path) -> Path:
-    """Reserve a new output directory atomically, never reuse an older batch."""
+    """Reserve a new assets directory atomically, never reuse older images."""
     number = 1
     while True:
         target = base if number == 1 else base.with_name(f"{base.name} ({number})")
@@ -135,6 +135,34 @@ def collect_jobs(
     return jobs
 
 
+def _save_pdf_images(text: str, target: Path, created: list[Path]) -> str:
+    """Replace our embedded PDF image definitions with portable local PNG links."""
+    import base64
+    import re
+    from urllib.parse import quote
+
+    pattern = re.compile(r"^\[(pdf-image-\d+-\d+)\]: data:image/png;base64,([A-Za-z0-9+/]+={0,2})$", re.M)
+    if not pattern.search(text):
+        return text
+    directory = create_fresh_output(target.with_name(target.stem + "_assets"))
+    created.append(directory)
+    references = {}
+
+    def export(match):
+        label, data = match.groups()
+        if label not in references:
+            image = directory / (label + ".png")
+            with image.open("xb") as handle:
+                created.append(image)
+                handle.write(base64.b64decode(data, validate=True))
+            references[label] = quote(directory.name + "/" + image.name)
+        return f"[{label}]: <{references[label]}>"
+
+    text = pattern.sub(export, text)
+    return text.replace("<!-- Embedded original images; the Markdown viewer must allow data URIs. -->",
+                        "<!-- Original PDF images are stored in the accompanying assets folder. -->")
+
+
 def save_markdown(output: Path, job: Job, text: str) -> Path:
     """Create results exclusively: never overwrite an existing file or source.
 
@@ -158,13 +186,21 @@ def save_markdown(output: Path, job: Job, text: str) -> Path:
         except FileExistsError:
             number += 1
             continue
+        created: list[Path] = []
         try:
             with handle:
+                if job.source.suffix.lower() == ".pdf":
+                    text = _save_pdf_images(text, target, created)
                 handle.write(text)
                 if not text.endswith("\n"):
                     handle.write("\n")
         except BaseException:
             target.unlink(missing_ok=True)
+            for path in reversed(created):
+                if path.is_dir():
+                    path.rmdir()
+                else:
+                    path.unlink(missing_ok=True)
             raise
         return target
 

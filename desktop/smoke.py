@@ -10,6 +10,37 @@ from pathlib import Path
 from .conversion import collect_jobs, run_batch
 
 
+def image_layout_pdf(target: Path) -> Path:
+    """PDF with two unequal images side by side and another below the caption."""
+    import zlib
+
+    image = zlib.compress(bytes([200, 100, 40]) * 4)
+    stream = (b"BT /F1 12 Tf 72 700 Td (Before figures.) Tj ET "
+              b"q 100 0 0 100 72 500 cm /Im1 Do Q "
+              b"q 200 0 0 130 300 470 cm /Im1 Do Q "
+              b"BT /F1 12 Tf 72 440 Td (Caption between rows.) Tj ET "
+              b"q 80 0 0 80 100 250 cm /Im1 Do Q "
+              b"BT /F1 12 Tf 72 200 Td (After figures.) Tj ET")
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               b"<< /Type /Pages /Count 1 /Kids [5 0 R] >>",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+               b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length "
+               + str(len(image)).encode() + b" >>\nstream\n" + image + b"\nendstream",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> /Contents 6 0 R >>",
+               f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream"]
+    data, offsets = bytearray(b"%PDF-1.4\n"), [0]
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(f"{number} 0 obj\n".encode() + obj + b"\nendobj\n")
+    xref = len(data)
+    data.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode())
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode())
+    data.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    target.write_bytes(data)
+    return target
+
+
 def linebreak_pdf(target: Path) -> Path:
     """Small real PDF with prose lines and a ruled table with a multiline cell."""
     streams=[
@@ -87,6 +118,8 @@ def main(argv: list[str]) -> int:
             sources.extend(rich_files)
             pdf_lines=linebreak_pdf(root/"PDF line breaks.pdf")
             sources.append(pdf_lines)
+            pdf_images = image_layout_pdf(root / "PDF image layout.pdf")
+            sources.append(pdf_images)
             for name, content in {
                 "Tiếng Việt.txt": "Nội dung kiểm thử tiếng Việt: Nguyễn Thị Phương Thảo.",
                 "sample.csv": "Tên,Giá\nTài liệu,100\n",
@@ -123,6 +156,26 @@ def main(argv: list[str]) -> int:
             good="First line\\\nSecond line\\\nThird line" in result and "Cell first<br>Cell second" in result and "Below table" in result
             report["checks"].append({"file":pdf_lines.name,"passed":good,"check":"PDF hard line breaks and multiline table cell"})
             if not good:report["errors"].append("PDF line breaks or table structure were lost.")
+            result = (output / "PDF image layout.md").read_text(encoding="utf-8")
+            from PIL import Image
+            from urllib.parse import unquote
+            import re
+
+            links = re.findall(r"^\[pdf-image-\d+-\d+\]: <([^>]+)>$", result, re.M)
+            good = (len(links) == 2 and "data:image" not in result
+                    and result.index("Before figures.") < result.index("![Hình gốc")
+                    < result.index("Caption between rows.") < result.index("![Hình gốc", result.index("![Hình gốc") + 1)
+                    < result.index("After figures."))
+            if good:
+                with Image.open(output / unquote(links[0])) as image:
+                    good = (image.size == (1200, 260)
+                            and image.getpixel((150, 50)) == (200, 100, 40)
+                            and image.getpixel((500, 50)) == (255, 255, 255)
+                            and image.getpixel((650, 250)) == (200, 100, 40))
+            report["checks"].append({"file": pdf_images.name, "passed": good,
+                                     "check": "PDF image positions, relative sizes and local PNG links"})
+            if not good:
+                report["errors"].append("PDF image layout or local image links were lost.")
             report["passed"] = not report["errors"]
     except Exception as error:
         report["errors"].append(str(error))

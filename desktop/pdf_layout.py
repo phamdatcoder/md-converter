@@ -331,33 +331,61 @@ def _render_lines(lines: list, profile: dict, page_number: int, report: dict) ->
 
 
 def _images(page, definitions: list, report: dict) -> list:
-    """Inline data references keep the output portable and put binary data last."""
+    """Keep images on the same row together, at their original relative sizes.
+
+    A page-width canvas retains horizontal placement in ordinary Markdown,
+    without relying on CSS, HTML tables or a viewer's image sizing support.
+    Crop from the rendered PDF so masks, rotation and overlaid labels survive.
+    """
     import base64
     import io
+    from PIL import Image
 
     events = []
     seen = set()
+    boxes = []
+    bounds = (max(page.bbox[0], page.cropbox[0]), max(page.bbox[1], page.cropbox[1]),
+              min(page.bbox[2], page.cropbox[2]), min(page.bbox[3], page.cropbox[3]))
     for image in page.images:
-        box = (max(page.bbox[0], image["x0"]), max(page.bbox[1], image["top"]),
-               min(page.bbox[2], image["x1"]), min(page.bbox[3], image["bottom"]))
+        box = (max(bounds[0], image["x0"]), max(bounds[1], image["top"]),
+               min(bounds[2], image["x1"]), min(bounds[3], image["bottom"]))
         if box in seen or box[2] <= box[0] or box[3] <= box[1]:
             continue
         seen.add(box)
-        label = f"pdf-image-{page.page_number}-{len(seen)}"
+        boxes.append(box)
+    rows = []
+    for box in sorted(boxes, key=lambda box: (box[1], box[0])):
+        if rows and box[1] < max(item[3] for item in rows[-1]) + 2:
+            rows[-1].append(box)
+        else:
+            rows.append([box])
+    for number, row in enumerate(rows, 1):
+        top, bottom = min(box[1] for box in row), max(box[3] for box in row)
+        label = f"pdf-image-{page.page_number}-{number}"
         try:
-            rendered = page.crop(box).to_image(resolution=110).original
+            band = (bounds[0], top, bounds[2], bottom)
+            rendered = page.crop(band).to_image(resolution=144, antialias=True).original
+            canvas = Image.new("RGB", rendered.size, "white")
+            scale_x = rendered.width / (band[2] - band[0])
+            scale_y = rendered.height / (bottom - top)
+            for left, image_top, right, image_bottom in row:
+                pixels = (round((left - band[0]) * scale_x), round((image_top - top) * scale_y),
+                          round((right - band[0]) * scale_x), round((image_bottom - top) * scale_y))
+                canvas.paste(rendered.crop(pixels), pixels[:2])
             buffer = io.BytesIO()
-            rendered.save(buffer, format="PNG")
+            canvas.save(buffer, format="PNG")
             data = base64.b64encode(buffer.getvalue()).decode("ascii")
             definitions.append(f"[{label}]: data:image/png;base64,{data}")
             text = f"![Hình gốc — trang {page.page_number}][{label}]"
-            report["images_preserved"] += 1
+            report["images_preserved"] += len(row)
+            report.setdefault("image_groups", []).append({"label": label, "images": len(row),
+                                                          "bbox": list(band), "pixels": list(canvas.size)})
         except OSError:
             raise
         except Exception as error:
             text = f"> Không xuất được hình trang {page.page_number}: {_escape_prose(str(error))}. Cần đối chiếu PDF gốc."
             report["warnings"].append("image_export_failed")
-        events.append((box[1], box[0], text))
+        events.append((top, min(box[0] for box in row), text))
     return events
 
 

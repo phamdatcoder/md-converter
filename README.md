@@ -8,8 +8,10 @@ Mục tiêu đóng gói: **chỉ một file `dist/MD Converter.exe`**, chạy tr
 
 - **Theo file:** chọn một hoặc nhiều tài liệu.
 - **Theo folder:** quét các tài liệu được hỗ trợ; có tùy chọn gồm thư mục con.
-- Chọn folder đầu ra, hoặc để trống để tạo folder `Markdown` trong folder nguồn
-  hay cạnh file đầu tiên được chọn. Nếu đã tồn tại, tạo `Markdown (2)`, `(3)`…
+- Chọn folder đầu ra, hoặc để trống để lưu vào folder `Markdown` trong folder
+  nguồn hay cạnh file đầu tiên được chọn. Nếu `Markdown` đã tồn tại, dùng lại
+  folder đó; chỉ tạo khi chưa có. File kết quả trùng tên được thêm `(2)`, `(3)`…
+  để không ghi đè kết quả cũ.
 - Studio A: nền kem, xanh cobalt, vàng nhấn theo phong cách comic. Danh sách
   mặc định ẩn; nút **Hiện danh sách** / **Ẩn danh sách** ưu tiên vùng xem trước.
 - Giữ cấu trúc thư mục con khi chuyển cả folder. Folder đầu ra nằm trong folder
@@ -39,10 +41,19 @@ Mục tiêu đóng gói: **chỉ một file `dist/MD Converter.exe`**, chạy tr
   không viền chỉ áp dụng cho PDF không có tín hiệu đề mục/code và phải giữ đủ
   số ký tự chữ/số của trang. Đầu/cuối trang lặp lại được giữ trong comment
   `PDF header` / `PDF footer`; comment `PDF page` ghi số trang để đối chiếu.
-- Hình raster trong PDF được dựng lại theo vùng ảnh và nhúng PNG vào cuối file
-  Markdown bằng data URI; vị trí hình có tham chiếu tương ứng. Trình đọc phải
-  cho phép data URI để hiện ảnh; vùng xem trước trong app vẫn là mã Markdown.
-  Ảnh nhúng làm file lớn hơn, chưa chuyển chữ trong ảnh thành văn bản tìm kiếm.
+- Hình raster trong PDF được giữ đúng vị trí giữa các đoạn chữ. Các ảnh có vùng
+  chiều dọc chồng nhau được ghép thành một PNG trên khung rộng bằng trang gốc,
+  giữ tỷ lệ kích thước, căn trái/phải và khoảng cách ngang khi hiển thị Markdown.
+  Dựng ảnh ở 144 dpi từ PDF để giữ phép xoay, mặt nạ và chữ đè bên trong vùng ảnh;
+  tôn trọng vùng trang đã cắt. Các cụm ảnh trên/dưới và chú thích vẫn theo thứ tự
+  dọc của trang. Khi lưu trong app, ảnh nằm trong folder `<tên file>_assets/`
+  cạnh file `.md`, được liên kết bằng đường dẫn tương đối. Tên trùng được đổi
+  tự động, không ghi đè ảnh cũ. **Khi sao chép/chia sẻ Markdown, mang theo cả
+  folder ảnh.** Không cần trình đọc hỗ trợ data URI. Vùng xem trước trong app
+  vẫn là mã Markdown; mở bằng trình đọc Markdown để xem ảnh.
+  Chưa chuyển chữ trong ảnh thành văn bản tìm kiếm. Văn bản nằm cạnh ảnh có
+  thể được chuyển thành đoạn riêng; Markdown không giữ chính xác chữ bao quanh
+  ảnh hoặc khoảng cách dọc như trang in.
   Trang không có lớp chữ được giữ và ghi cảnh báo cần OCR. Chưa nhận diện đầy
   đủ sơ đồ vector, link, màu chữ PDF hoặc thứ tự đọc nhiều cột. Đây không phải
   tái tạo bố cục trang in. Khi dùng engine dự phòng, đầu file có cảnh báo.
@@ -137,6 +148,9 @@ bảng, ảnh, header/footer, cảnh báo OCR và ký tự chữ/số có thể 
 kiểm tra SHA-256 để xác nhận PDF gốc không bị sửa. So sánh lượng ký tự theo
 trang chỉ phát hiện một số trường hợp mất chữ; không chứng minh đúng thứ tự
 đọc hay đầy đủ ngữ nghĩa, và không kiểm chứng chữ nằm trong hình.
+Script dùng cùng cách lưu PNG và liên kết tương đối như app. Hàm
+`extract_pdf()`/`convert_pdf()` trả chuỗi Markdown tự chứa bằng data URI cho
+các bên gọi trực tiếp; `save_markdown()` tách những ảnh này khi lưu PDF.
 
 Unit test của batch và parser DOC chỉ dùng thư viện chuẩn; có thể chạy khi chưa
 cài MarkItDown. Smoke test cần toàn bộ dependency để kiểm tra các converter

@@ -127,9 +127,13 @@ with tempfile.TemporaryDirectory(prefix="md-ui-") as temporary:
         wait_until_idle(app)
         assert app.last_output == source / "Markdown"
         assert (app.last_output / "Ghi chú.md").is_file()
+        previous = (app.last_output / "Ghi chú.md").read_bytes()
         app._start()
         wait_until_idle(app)
-        assert app.last_output == source / "Markdown (2)"
+        assert app.last_output == source / "Markdown"
+        assert not (source / "Markdown (2)").exists()
+        assert (app.last_output / "Ghi chú (2).md").is_file()
+        assert (app.last_output / "Ghi chú.md").read_bytes() == previous
         assert "Tiếng Việt" in app.preview.get("1.0", "end")
 
         app._start()

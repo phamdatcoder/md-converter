@@ -181,10 +181,15 @@ def main(argv: list[str]) -> int:
             _wait(app)
             if app.last_output != source / "Markdown":
                 raise AssertionError("Automatic folder destination is incorrect.")
+            previous = {path: path.read_bytes() for path in app.last_output.rglob("*.md")}
             app.start_button.invoke()
             _wait(app)
-            if app.last_output != source / "Markdown (2)":
-                raise AssertionError("Automatic folder was not created fresh.")
+            if app.last_output != source / "Markdown" or (source / "Markdown (2)").exists():
+                raise AssertionError("Automatic destination must reuse the existing Markdown folder.")
+            if len(app.results) != 3 or len(list(app.last_output.rglob("*.md"))) != 6:
+                raise AssertionError("Repeated conversion did not save new files in the existing folder.")
+            if any(path.read_bytes() != content for path, content in previous.items()):
+                raise AssertionError("Repeated conversion overwrote existing results.")
             app.mode.set("files")
             app._change_mode()
             vietnamese = source / "Tiếng Việt.txt"
@@ -192,9 +197,9 @@ def main(argv: list[str]) -> int:
             app.sources = [vietnamese]
             app.start_button.invoke()
             _wait(app)
-            if app.last_output != source / "Markdown (3)" or "Nguyễn Thị Phương Thảo" not in app.preview.get("1.0", "end"):
+            if app.last_output != source / "Markdown" or "Nguyễn Thị Phương Thảo" not in app.preview.get("1.0", "end"):
                 raise AssertionError("Automatic file destination or Vietnamese preview failed.")
-            report["checks"].append("automatic destinations: folder, file, fresh output on repeat; Vietnamese preview")
+            report["checks"].append("automatic destinations: folder and file reuse Markdown on repeat, preserve old files, exclude output from scan; Vietnamese preview")
             report["passed"] = True
     except Exception as error:
         report["errors"].append(str(error))
