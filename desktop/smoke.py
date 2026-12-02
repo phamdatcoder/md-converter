@@ -10,6 +10,69 @@ from pathlib import Path
 from .conversion import collect_jobs, run_batch
 
 
+def excel_layout_sample(target: Path) -> Path:
+    """A workbook with merged headings, two tables and independently styled sheets."""
+    from datetime import datetime
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Đơn hàng"
+    sheet.merge_cells("B2:E2")
+    sheet["B2"] = "BÁO CÁO ĐƠN HÀNG"
+    sheet["B2"].font = Font(b=True, sz=18, color="FF0000")
+    sheet["B2"].alignment = Alignment(horizontal="center")
+    sheet.merge_cells("A5:A6")
+    sheet["A5"] = "Nhóm A"
+    for address, value in {"B4": "Mặt hàng", "C4": "Tỷ lệ", "D4": "Đơn giá",
+                           "B5": "Sản phẩm\nDòng hai", "C5": .125, "D5": 1234.5,
+                           "B6": "<literal> & dữ liệu", "C6": 42, "D6": "=SUM(D5,0)",
+                           "F4": "Trạng thái", "G4": "Ngày", "F6": "Chữ xám",
+                           "G5": "Xác nhận", "G6": datetime(2026, 12, 3),
+                           "A9": "Sau bảng", "B9": "=D5+1"}.items():
+        sheet[address] = value
+    sheet["C5"].number_format = "0.00%"
+    sheet["C6"].number_format = "00000"
+    sheet["D5"].number_format = sheet["D6"].number_format = "#,##0.00"
+    sheet["D5"].font = Font(color="FF0000", strike=True)
+    sheet["F5"] = CellRichText("Đỏ ", TextBlock(InlineFont(color="0000FF", strike=False, b=False), "Xanh"),
+                               TextBlock(InlineFont(color="000000", strike=False), " Đen"))
+    sheet["F5"].font = Font(color="FF0000", b=True, strike=True)
+    sheet["F6"].font = Font(color="777777")
+    sheet["G6"].number_format = "dd/mm/yyyy"
+    sheet["Z1000"].fill = PatternFill("solid", fgColor="000000")
+    for name, ref in [("Orders", "B4:D6"), ("Status", "F4:G6")]:
+        table = Table(displayName=name, ref=ref)
+        table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+        sheet.add_table(table)
+    sheet.column_dimensions["B"].width = 30
+    sheet.column_dimensions["F"].width = 24
+    sheet.row_dimensions[5].height = 36
+    hidden = book.create_sheet("Ẩn")
+    hidden["A1"] = "Nội dung sheet ẩn"
+    hidden.sheet_state = "hidden"
+    book.create_sheet("Trống")
+    book.save(target)
+    book.close()
+    # Add a real saved formula result, as Excel would. Leave B9 uncached.
+    from xml.etree import ElementTree as ET
+    ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(target) as original:
+        files = [(item, original.read(item)) for item in original.infolist()]
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as output:
+        for item, data in files:
+            if item.filename == "xl/worksheets/sheet1.xml":
+                root = ET.fromstring(data)
+                root.find('.//s:c[@r="D6"]/s:v', ns).text = "1234.5"
+                data = ET.tostring(root, encoding="utf-8")
+            output.writestr(item, data)
+    return target
+
+
 def image_layout_pdf(target: Path) -> Path:
     """PDF with two unequal images side by side and another below the caption."""
     import zlib
@@ -116,6 +179,8 @@ def main(argv: list[str]) -> int:
             root = Path(temporary)
             rich_files=formatting_samples(root,args.fixtures.resolve())
             sources.extend(rich_files)
+            excel_layout = excel_layout_sample(root / "Excel layout.xlsx")
+            sources.append(excel_layout)
             pdf_lines=linebreak_pdf(root/"PDF line breaks.pdf")
             sources.append(pdf_lines)
             pdf_images = image_layout_pdf(root / "PDF image layout.pdf")
@@ -152,6 +217,20 @@ def main(argv: list[str]) -> int:
                 good='color: #FF0000' in text and '<del>Định dạng</del>' in text and 'MDFMT' not in text
                 report["checks"].append({"file":path.name,"passed":good,"check":"font color and strikethrough preserved"})
                 if not good:report["errors"].append(f"Rich text formatting lost in {path.name}")
+            result = (output / "Excel layout.md").read_text(encoding="utf-8")
+            from bs4 import BeautifulSoup
+            html = BeautifulSoup(result, "html.parser")
+            good = (html.find("td", colspan="4") is not None and html.find("td", rowspan="2") is not None
+                    and len(html.select("th")) == 5 and "12.50%" in html.get_text()
+                    and "00042" in html.get_text() and "03/12/2026" in html.get_text()
+                    and html.find("del", string="1,234.50") is not None
+                    and "=D5+1" in html.get_text() and "=SUM(D5,0)" not in html.get_text()
+                    and "color: #000000" not in result and "color: #777777" not in result
+                    and "background" not in result and "## Trống" in result and "## Ẩn" in result)
+            report["checks"].append({"file": excel_layout.name, "passed": good,
+                                     "check": "Excel merged ranges, table positions, accent colors, strike, number formats and sheet coverage"})
+            if not good:
+                report["errors"].append("Excel layout, formatting or sheet contents were lost.")
             result=(output/"PDF line breaks.md").read_text(encoding="utf-8") if (output/"PDF line breaks.md").exists() else ""
             good="First line\\\nSecond line\\\nThird line" in result and "Cell first<br>Cell second" in result and "Below table" in result
             report["checks"].append({"file":pdf_lines.name,"passed":good,"check":"PDF hard line breaks and multiline table cell"})

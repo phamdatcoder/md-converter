@@ -26,12 +26,34 @@ Mục tiêu đóng gói: **chỉ một file `dist/MD Converter.exe`**, chạy tr
 - Sau khi có kết quả thành công, bấm đường dẫn hoặc **Mở folder kết quả** để mở
   folder đầu ra bằng Explorer.
 - Tên trùng được thêm `(2)`, `(3)`…; không ghi đè tài liệu hay kết quả có sẵn.
-- Giữ màu chữ và chữ gạch bỏ trong DOCX, XLSX, PPTX và HTML có style nội tuyến.
+- Giữ màu chữ và chữ gạch bỏ trong DOCX, PPTX và HTML có style nội tuyến.
   Chữ gạch bỏ dùng `~~…~~`; chữ có màu dùng HTML `<span style="color: #RRGGBB">`.
   Khi kết hợp, dùng `<del>` bên trong span. Trình đọc Markdown cần cho phép
-  HTML/style để hiển thị màu. Bộ đọc PDF, DOC/XLS cũ và RTF chưa giữ màu/gạch bỏ.
-  PPTX hỗ trợ màu run/đoạn trực tiếp; Excel đọc font ô và rich text, không tính
-  màu từ conditional formatting. Chưa xử lý CSS ngoài/class của HTML.
+  HTML/style để hiển thị màu. Bộ đọc PDF, DOC cũ và RTF chưa giữ màu/gạch bỏ.
+  PPTX hỗ trợ màu run/đoạn trực tiếp. Chưa xử lý CSS ngoài/class của HTML.
+- Excel `.xlsx` và `.xls` xuất từng sheet theo đúng thứ tự thành **bảng HTML
+  trong file Markdown**, giữ ô gộp bằng `rowspan`/`colspan`, vị trí ô, khoảng
+  trống đầu/giữa sheet, căn lề, xuống dòng, độ rộng cột và chiều cao hàng gần
+  bản gốc. Giữ đường viền ô và vùng Excel Table, hàng tiêu đề, vị trí các bảng
+  nằm cạnh nhau hoặc trên/dưới nhau; không tự lấy dòng đầu sheet làm tiêu đề.
+  Giữ chữ đậm/nghiêng/gạch chân/gạch bỏ, cỡ chữ và rich text từng phần trong ô.
+  Chỉ giữ **màu chữ nhấn** như đỏ, xanh; bỏ đen/xám/trắng và màu gần đen, không
+  sao chép màu nền, fill hoặc các dải nền của Table Style. Màu nhấn được lọc theo
+  độ bão hòa tối thiểu 35% và độ sáng HSV tối thiểu 50%, bao gồm đỏ `#FF0000`,
+  xanh dương `#0000FF`, xanh lá `#008000`. Chữ bị bỏ màu vẫn giữ đầy đủ nội dung.
+  XLSX hỗ trợ màu RGB/indexed/theme và tint theo HLS; áp dụng màu/gạch bỏ từ
+  conditional formatting dạng so sánh giá trị và biểu thức so sánh đơn giản.
+  Quy tắc phức tạp chưa hỗ trợ được ghi chú, giữ định dạng chữ trực tiếp.
+  Số, phần trăm, tiền tệ, mã có số 0 đầu và ngày/giờ dùng mã định dạng Excel
+  qua [SSF](https://ssf.readthedocs.io/en/latest/ssf.html); dấu phân cách mặc
+  định theo quy ước `en-US`, mã locale trong format
+  được xử lý nếu có. Công thức XLSX dùng kết quả đã lưu; nếu chưa có cache,
+  giữ nguyên công thức và ghi chú, không tính lại hoặc bỏ trống. Sheet ẩn và
+  sheet trống vẫn được xuất. File gốc không bị sửa.
+  **Trình đọc cần hỗ trợ bảng HTML và style** để hiển thị đủ ô gộp/màu/căn lề;
+  app vẫn xem trước mã Markdown. Chưa tái tạo biểu đồ, ảnh, hình vẽ, xoay chữ,
+  trạng thái hàng/cột ẩn hoặc đầy đủ mọi quy tắc định dạng có điều kiện. Cỡ cột
+  được quy đổi gần đúng từ đơn vị Excel; không cam kết khớp từng pixel với Excel.
 - PDF nhận diện cấp đề mục bằng bookmark và trang đích trong tài liệu; khi thiếu
   bookmark, suy luận từ cỡ chữ so với font nội dung. Ghép tiêu đề bị xuống dòng,
   tách đoạn theo khoảng cách dòng, giữ chữ đậm/nghiêng và inline code. Khối code
@@ -66,7 +88,7 @@ Mục tiêu đóng gói: **chỉ một file `dist/MD Converter.exe`**, chạy tr
 | --- | --- | --- |
 | Word | `.docx` | Chuyển văn bản, tiêu đề, danh sách, bảng bằng MarkItDown |
 | Word cũ | `.doc` | Word 97–2003 không mã hóa; trích xuất văn bản chính, không giữ style/hình ảnh. RTF mang đuôi DOC cũng được đọc |
-| Excel | `.xlsx`, `.xls` | Đọc các sheet thành Markdown |
+| Excel | `.xlsx`, `.xls` | Bảng HTML trong Markdown; giữ ô gộp, bố cục ô/bảng, màu chữ nhấn và chữ gạch bỏ |
 | PDF | `.pdf` | Khôi phục đề mục/code/bảng từ lớp chữ, giữ hình raster; chưa tích hợp OCR |
 | PowerPoint | `.pptx` | Không hỗ trợ định dạng `.ppt` cũ |
 | Trang web lưu trên máy | `.html`, `.htm`, `.xhtml` | Chuyển sang Markdown |
@@ -178,6 +200,7 @@ EXE được build và kiểm tra ở `.build-tools/release/` trước khi chép
   `python tools/make_icon.py` (cần Pillow trên máy phát triển).
 - `desktop/conversion.py`: quét folder, chuyển đổi nền, tiến độ, lưu an toàn.
 - `desktop/legacy_doc.py`: đọc văn bản DOC Word 97–2003.
+- `desktop/excel_layout.py`: giữ lưới sheet, ô gộp, bảng, kiểu chữ và định dạng số Excel.
 - `desktop/smoke.py`: kiểm tra converter từ source và EXE.
 - `tests/`: kiểm thử batch và DOC.
 - `build.ps1`, `MDConverter.spec`: quy trình build Windows một file.

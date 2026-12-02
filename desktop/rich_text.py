@@ -227,61 +227,10 @@ def prepare_pptx(source: Path, markers: FormattingMarkers) -> BytesIO:
 
 
 def convert_xlsx(source: Path) -> str:
-    """Keep cell/rich-run font colors and strikes in ordinary XLSX tables."""
-    from openpyxl import load_workbook
-    from openpyxl.styles.colors import COLOR_INDEX
-    from openpyxl.cell.rich_text import CellRichText, TextBlock
-    from html import escape
-    book=load_workbook(source,data_only=True,rich_text=True)
-    theme=[]
-    if book.loaded_theme:
-        root=fromstring(book.loaded_theme)
-        scheme=root.find(".//"+A+"clrScheme")
-        mapping={entry.tag.split("}")[-1]:(next(iter(entry)).get("lastClr","") if next(iter(entry)).tag==A+"sysClr" else next(iter(entry)).get("val","")) for entry in scheme} if scheme is not None else {}
-        theme=[mapping.get(name,"") for name in ("lt1","dk1","lt2","dk2","accent1","accent2","accent3","accent4","accent5","accent6","hlink","folHlink")]
-    def color_of(font):
-        color=font.color
-        if color is None:return None
-        raw=None
-        if color.type=="rgb":raw=color.rgb[-6:]
-        elif color.type=="indexed" and color.indexed < len(COLOR_INDEX):raw=COLOR_INDEX[color.indexed][-6:]
-        elif color.type=="theme" and color.theme < len(theme):raw=theme[color.theme]
-        value=safe_color("#"+raw) if raw else None
-        if value and color.tint:
-            channels=[int(value[i:i+2],16) for i in (1,3,5)]
-            channels=[round(c*(1+color.tint) if color.tint<0 else c+(255-c)*color.tint) for c in channels]
-            value="#"+"".join(f"{c:02X}" for c in channels)
-        return value
-    def render(value,font):
-        if value is None:return ""
-        text=escape(str(value),quote=False)
-        text=re.sub(r"([\\`*_~\[\]|])",r"\\\1",text).replace("\r\n","\n").replace("\n","<br>")
-        if font.b:text=f"**{text}**"
-        if font.i:text=f"*{text}*"
-        color=color_of(font)
-        if font.strike:text=f"<del>{text}</del>" if color else f"~~{text}~~"
-        return f'<span style="color: {color}">{text}</span>' if color else text
-    sections=[]
-    try:
-        for sheet in book:
-            rows=[]
-            for row in sheet.iter_rows():
-                values=[]
-                for cell in row:
-                    if isinstance(cell.value,CellRichText):
-                        values.append("".join(render(part.text,part.font) if isinstance(part,TextBlock) else render(part,cell.font) for part in cell.value))
-                    else:values.append(render(cell.value,cell.font))
-                rows.append(values)
-            while rows and not any(rows[-1]):rows.pop()
-            while rows and not any(rows[0]):rows.pop(0)
-            if not rows:continue
-            width=max((index+1 for row in rows for index,value in enumerate(row) if value),default=0)
-            rows=[row[:width] for row in rows]
-            table=["| "+" | ".join(rows[0])+" |", "| "+" | ".join(["---"]*width)+" |"]
-            table.extend("| "+" | ".join(row)+" |" for row in rows[1:])
-            sections.append("## "+sheet.title+"\n\n"+"\n".join(table))
-    finally:book.close()
-    return "\n\n".join(sections)
+    """Compatibility entry point for the spreadsheet layout exporter."""
+    from .excel_layout import convert_xlsx as convert
+
+    return convert(source)
 
 
 def convert_rich_document(engine, source: Path) -> str:

@@ -219,9 +219,9 @@ class MarkItDownBackend:
         if source.suffix.lower() in {".docx", ".pptx", ".html", ".htm", ".xhtml"}:
             from .rich_text import convert_rich_document
             return convert_rich_document(self.engine, source)
-        if source.suffix.lower() == ".xlsx":
-            from .rich_text import convert_xlsx
-            return convert_xlsx(source)
+        if source.suffix.lower() in {".xlsx", ".xls"}:
+            from .excel_layout import convert_xlsx, convert_xls
+            return convert_xlsx(source) if source.suffix.lower() == ".xlsx" else convert_xls(source)
         if source.suffix.lower() == ".doc":
             from .legacy_doc import convert_doc
 

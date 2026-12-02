@@ -115,9 +115,10 @@ class FormattingTests(unittest.TestCase):
         path=self.root/"Định dạng.xlsx";book.save(path);book.close()
         result=self.backend.convert(path)
         self.assertIn('<span style="color: #FF0000"><del>Chữ đỏ</del></span>',result)
-        self.assertIn('~~Cũ~~',result)
+        self.assertIn('<del>Cũ</del>',result)
         self.assertIn('<span style="color: #008000"><del>Xanh</del></span>',result)
-        self.assertIn('<span style="color: #000000">Đen</span>',result)
+        self.assertIn('Đen',result)
+        self.assertNotIn('color: #000000',result)
 
     def test_powerpoint_run_color_and_strike(self):
         from pptx import Presentation

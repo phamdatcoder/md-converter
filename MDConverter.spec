@@ -23,7 +23,7 @@ for name in ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "MSVCP140
         raise RuntimeError(f"Required C++ runtime missing: {runtime}")
 # Magika's ONNX model and runtime DLLs must ship inside the executable.
 # Mammoth uses dynamic imports for some document readers.
-for package in ("magika", "onnxruntime", "mammoth", "striprtf", "olefile"):
+for package in ("magika", "onnxruntime", "mammoth", "striprtf", "olefile", "ssf"):
     package_datas, package_binaries, package_imports = collect_all(package)
     datas += package_datas
     binaries += package_binaries
